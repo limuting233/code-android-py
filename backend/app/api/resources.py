@@ -1,13 +1,14 @@
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.errors import bad_request, not_found
 from app.core.responses import success
 from app.core.security import get_current_user
-from app.models import DocumentEntity, OriginFileResource, SystemUser
+from app.models import DocumentEntity, KnowledgeBase, OriginFileResource, SystemUser
 from app.services.document_parser import parse_text, split_text, supported_document
 from app.services.file_store import file_store
 from app.services.llm import llm_service
@@ -43,10 +44,12 @@ async def upload_chat_file(
     user: Annotated[SystemUser, Depends(get_current_user)],
     file: UploadFile = File(...),
 ):
+    if not file.filename:
+        raise bad_request("上传文件不能为空")
     stored = await file_store.save(file, CHAT_BUCKET, user.id)
     is_image = _is_image(stored.file_name, stored.content_type)
     if not is_image and not supported_document(stored.file_name):
-        raise HTTPException(status_code=400, detail="暂不支持该附件格式")
+        raise bad_request("暂不支持该附件格式")
     db.merge(_resource_from_upload(stored, is_image))
     db.commit()
     return success(stored.file_id)
@@ -59,9 +62,13 @@ async def upload_knowledge_file(
     user: Annotated[SystemUser, Depends(get_current_user)],
     file: UploadFile = File(...),
 ):
+    if not file.filename:
+        raise bad_request("上传文件不能为空")
+    if not db.query(KnowledgeBase).filter(KnowledgeBase.id == knowledge_id, KnowledgeBase.creator == str(user.id)).first():
+        raise not_found("知识库不存在")
     stored = await file_store.save(file, KNOWLEDGE_BUCKET, user.id)
     if _is_image(stored.file_name, stored.content_type) or not supported_document(stored.file_name):
-        raise HTTPException(status_code=400, detail="知识库附件请上传可解析文档")
+        raise bad_request("知识库附件请上传可解析文档")
 
     resource = _resource_from_upload(stored, False)
     db.merge(resource)
@@ -73,7 +80,7 @@ async def upload_knowledge_file(
     text = parse_text(data, stored.file_name, stored.content_type)
     chunks = split_text(text)
     if not chunks:
-        raise HTTPException(status_code=400, detail="未能从附件中解析到可用于对话的文本内容")
+        raise bad_request("未能从附件中解析到可用于对话的文本内容")
     llm_service.add_chunks(db, knowledge_id, doc.id, chunks)
     doc.is_embedding = True
     db.commit()

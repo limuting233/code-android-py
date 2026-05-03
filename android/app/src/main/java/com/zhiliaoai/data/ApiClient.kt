@@ -42,6 +42,13 @@ class ApiClient(@PublishedApi internal val session: SessionStore) {
             }
             client.newCall(builder.build()).execute().use { response ->
                 val text = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    val error = runCatching {
+                        val errorType = object : TypeToken<BaseResponse<Any>>() {}.type
+                        gson.fromJson<BaseResponse<Any>>(text, errorType)
+                    }.getOrNull()
+                    return@withContext BaseResponse<T>(code = response.code, message = error?.message ?: "请求失败：${response.code}")
+                }
                 val type = object : TypeToken<BaseResponse<T>>() {}.type
                 gson.fromJson<BaseResponse<T>>(text, type)
             }
@@ -64,6 +71,13 @@ class ApiClient(@PublishedApi internal val session: SessionStore) {
         session.token?.let { builder.addHeader("Authorization", "Bearer $it") }
         client.newCall(builder.build()).execute().use { response ->
             val text = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val error = runCatching {
+                    val type = object : TypeToken<BaseResponse<Any>>() {}.type
+                    gson.fromJson<BaseResponse<Any>>(text, type)
+                }.getOrNull()
+                return@withContext BaseResponse(code = response.code, message = error?.message ?: "上传失败：${response.code}")
+            }
             val type = object : TypeToken<BaseResponse<String>>() {}.type
             gson.fromJson<BaseResponse<String>>(text, type)
         }
@@ -77,6 +91,11 @@ class ApiClient(@PublishedApi internal val session: SessionStore) {
             .also { builder -> session.token?.let { builder.addHeader("Authorization", "Bearer $it") } }
             .build()
         client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                val text = response.body?.string().orEmpty()
+                val error = runCatching { gson.fromJson(text, BaseResponse::class.java) }.getOrNull()
+                throw IllegalStateException(error?.message ?: "对话请求失败：${response.code}")
+            }
             val source = response.body?.source() ?: return@use
             while (!source.exhausted()) {
                 val line = source.readUtf8Line() ?: break

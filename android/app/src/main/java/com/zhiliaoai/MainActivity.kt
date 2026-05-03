@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -23,14 +24,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
@@ -47,6 +54,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,9 +64,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zhiliaoai.data.ApiClient
 import com.zhiliaoai.data.ChatConversationVO
@@ -77,7 +88,17 @@ class MainActivity : ComponentActivity() {
         val session = SessionStore(this)
         val repository = Repository(ApiClient(session))
         setContent {
-            MaterialTheme {
+            MaterialTheme(
+                colorScheme = lightColorScheme(
+                    primary = Color(0xFF2563EB),
+                    secondary = Color(0xFF0F766E),
+                    tertiary = Color(0xFF7C3AED),
+                    surface = Color(0xFFFAFAFA),
+                    surfaceVariant = Color(0xFFF1F5F9),
+                    primaryContainer = Color(0xFFDCEBFF),
+                    secondaryContainer = Color(0xFFDDF7EF),
+                ),
+            ) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     ZhiliaoApp(session, repository)
                 }
@@ -116,41 +137,54 @@ private fun LoginScreen(repository: Repository, onLoggedIn: (String) -> Unit) {
             .padding(24.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("智聊 AI", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-        Text("移动端知识库智能助手", style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(28.dp))
-        OutlinedTextField(username, { username = it }, label = { Text("用户名") }, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            password,
-            { password = it },
-            label = { Text("密码") },
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (error != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
-        }
-        Spacer(Modifier.height(20.dp))
-        Button(
-            enabled = !loading,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                loading = true
-                error = null
-                scope.launch {
-                    runCatching { repository.login(username, password) }
-                        .onSuccess { res ->
-                            val token = res.data?.token
-                            if (res.code == 0 && !token.isNullOrBlank()) onLoggedIn(token) else error = res.message ?: "登录失败"
-                        }
-                        .onFailure { error = it.message ?: "网络异常" }
-                    loading = false
+        ElevatedCard(shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.SmartToy, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(8.dp))
+                    Text("智聊 AI", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 }
-            },
-        ) {
-            Text(if (loading) "登录中" else "登录")
+                Text("移动端知识库智能助手", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(24.dp))
+                OutlinedTextField(username, { username = it }, label = { Text("用户名") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    password,
+                    { password = it },
+                    label = { Text("密码") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+                if (error != null) {
+                    Spacer(Modifier.height(10.dp))
+                    StatusText(error.orEmpty(), isError = true)
+                }
+                Spacer(Modifier.height(20.dp))
+                Button(
+                    enabled = !loading,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    onClick = {
+                        loading = true
+                        error = null
+                        scope.launch {
+                            runCatching { repository.login(username, password) }
+                                .onSuccess { res ->
+                                    val token = res.data?.token
+                                    if (res.code == 0 && !token.isNullOrBlank()) onLoggedIn(token) else error = res.message ?: "登录失败"
+                                }
+                                .onFailure { error = it.message ?: "网络异常" }
+                            loading = false
+                        }
+                    },
+                ) {
+                    if (loading) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(if (loading) "登录中" else "登录")
+                }
+            }
         }
     }
 }
@@ -162,7 +196,16 @@ private fun MainShell(repository: Repository, onLogout: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (tab == 0) "AI 对话" else "知识库") },
+                title = {
+                    Column {
+                        Text(if (tab == 0) "AI 对话" else "知识库", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (tab == 0) "流式问答与知识库增强" else "文档向量化与检索管理",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
                 actions = {
                     IconButton(onClick = onLogout) {
                         Icon(Icons.Default.Logout, contentDescription = "退出")
@@ -206,6 +249,9 @@ private fun ChatScreen(repository: Repository) {
     val selectedKnowledge = remember { mutableStateListOf<String>() }
     val resourceIds = remember { mutableStateListOf<String>() }
     var typeMenu by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var noticeIsError by remember { mutableStateOf(false) }
 
     fun reload() {
         scope.launch {
@@ -219,17 +265,34 @@ private fun ChatScreen(repository: Repository) {
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
-                val res = repository.uploadChatFile(context, uri)
-                res.data?.let { resourceIds.add(it) }
+                notice = "附件上传中..."
+                noticeIsError = false
+                runCatching { repository.uploadChatFile(context, uri) }
+                    .onSuccess { res ->
+                        if (res.code == 0 && !res.data.isNullOrBlank()) {
+                            resourceIds.add(res.data)
+                            notice = "附件已添加到本轮对话"
+                        } else {
+                            notice = res.message ?: "附件上传失败"
+                            noticeIsError = true
+                        }
+                    }
+                    .onFailure {
+                        notice = it.message ?: "附件上传失败"
+                        noticeIsError = true
+                    }
             }
         }
     }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = {
                 currentId = null
                 messages = emptyList()
+                resourceIds.clear()
+                notice = "已开启新对话"
+                noticeIsError = false
             }) {
                 Icon(Icons.Default.Add, null)
                 Spacer(Modifier.width(4.dp))
@@ -248,7 +311,33 @@ private fun ChatScreen(repository: Repository) {
             }
         }
 
+        Spacer(Modifier.height(8.dp))
+        if (conversations.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                items(conversations.take(12)) { c ->
+                    FilterChip(
+                        selected = currentId == c.id,
+                        onClick = {
+                            currentId = c.id
+                            scope.launch {
+                                messages = c.id?.let { repository.conversationDetail(it).data?.messages }.orEmpty()
+                            }
+                        },
+                        label = {
+                            Text(
+                                c.title ?: "未命名",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+
         if (chatType.contains("RAG")) {
+            Spacer(Modifier.height(8.dp))
+            SectionTitle("选择知识库")
             LazyRow(modifier = Modifier.height(54.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(knowledge) { item ->
                     FilterChip(
@@ -260,39 +349,34 @@ private fun ChatScreen(repository: Repository) {
                     )
                 }
             }
+            if (selectedKnowledge.isEmpty()) {
+                StatusText("知识库对话需要先选择至少一个知识库", isError = true)
+            }
+        }
+
+        if (notice != null) {
+            Spacer(Modifier.height(8.dp))
+            StatusText(notice.orEmpty(), isError = noticeIsError)
         }
 
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
-                if (conversations.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        conversations.take(6).forEach { c ->
-                            AssistChip(
-                                onClick = {
-                                    currentId = c.id
-                                    scope.launch {
-                                        messages = c.id?.let { repository.conversationDetail(it).data?.messages }.orEmpty()
-                                    }
-                                },
-                                label = { Text(c.title ?: "未命名") },
-                            )
-                        }
-                    }
-                }
-            }
             if (messages.isEmpty()) {
                 item {
-                    EmptyCard("直接提问，或选择知识库后开启 RAG 对话。")
+                    EmptyCard("直接提问，或选择知识库后开启 RAG 对话。支持上传文档作为本轮附件。")
                 }
             }
             items(messages) { msg -> MessageBubble(msg) }
         }
 
         if (resourceIds.isNotEmpty()) {
-            Text("已选择 ${resourceIds.size} 个附件", style = MaterialTheme.typography.bodySmall)
+            AssistChip(
+                onClick = { resourceIds.clear() },
+                label = { Text("已选择 ${resourceIds.size} 个附件，点击清空") },
+                leadingIcon = { Icon(Icons.Default.CheckCircle, contentDescription = null) },
+            )
         }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }) {
                 Icon(Icons.Default.AttachFile, contentDescription = "上传附件")
             }
@@ -305,10 +389,12 @@ private fun ChatScreen(repository: Repository) {
                 maxLines = 4,
             )
             IconButton(
-                enabled = input.isNotBlank(),
+                enabled = input.isNotBlank() && !sending && (!chatType.contains("RAG") || selectedKnowledge.isNotEmpty()),
                 onClick = {
                     val text = input.trim()
                     input = ""
+                    sending = true
+                    notice = null
                     scope.launch {
                         var conversationId = currentId
                         if (conversationId.isNullOrBlank()) {
@@ -316,31 +402,47 @@ private fun ChatScreen(repository: Repository) {
                             currentId = conversationId
                         }
                         val cid = conversationId
-                        if (cid.isNullOrBlank()) return@launch
+                        if (cid.isNullOrBlank()) {
+                            notice = "创建对话失败"
+                            noticeIsError = true
+                            sending = false
+                            return@launch
+                        }
                         val userMessage = ChatMessageVO(role = "USER", content = text)
                         val assistant = ChatMessageVO(role = "ASSISTANT", content = "")
                         messages = messages + userMessage + assistant
                         var answer = ""
-                        repository.streamChat(
-                            ChatRequestVO(
-                                conversationId = cid,
-                                content = text,
-                                resourceIds = resourceIds.toList(),
-                                knowledgeIds = selectedKnowledge.toList(),
-                                chatType = chatType,
-                            ),
-                        ) { delta ->
-                            answer += delta
-                            scope.launch {
-                                messages = messages.dropLast(1) + assistant.copy(content = answer)
+                        runCatching {
+                            repository.streamChat(
+                                ChatRequestVO(
+                                    conversationId = cid,
+                                    content = text,
+                                    resourceIds = resourceIds.toList(),
+                                    knowledgeIds = selectedKnowledge.toList(),
+                                    chatType = chatType,
+                                ),
+                            ) { delta ->
+                                answer += delta
+                                scope.launch {
+                                    messages = messages.dropLast(1) + assistant.copy(content = answer)
+                                }
                             }
+                        }.onFailure {
+                            notice = it.message ?: "对话失败"
+                            noticeIsError = true
+                            messages = messages.dropLast(1) + assistant.copy(content = "对话失败，请稍后重试。")
                         }
                         resourceIds.clear()
+                        sending = false
                         reload()
                     }
                 },
             ) {
-                Icon(Icons.Default.Send, contentDescription = "发送")
+                if (sending) {
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Default.Send, contentDescription = "发送")
+                }
             }
         }
     }
@@ -356,6 +458,9 @@ private fun KnowledgeScreen(repository: Repository) {
     var documents by remember { mutableStateOf<List<DocumentVO>>(emptyList()) }
     var name by remember { mutableStateOf("") }
     var desc by remember { mutableStateOf("") }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var noticeIsError by remember { mutableStateOf(false) }
+    var uploading by remember { mutableStateOf(false) }
 
     fun reloadBases() {
         scope.launch { bases = repository.knowledgeList().data.orEmpty() }
@@ -371,7 +476,22 @@ private fun KnowledgeScreen(repository: Repository) {
         val baseId = selected?.id
         if (uri != null && !baseId.isNullOrBlank()) {
             scope.launch {
-                repository.uploadKnowledgeFile(context, baseId, uri)
+                uploading = true
+                notice = "文档上传并向量化中..."
+                noticeIsError = false
+                val res = runCatching { repository.uploadKnowledgeFile(context, baseId, uri) }
+                res.onSuccess {
+                    if (it.code == 0) {
+                        notice = "文档已完成向量化入库"
+                    } else {
+                        notice = it.message ?: "文档上传失败"
+                        noticeIsError = true
+                    }
+                }.onFailure {
+                    notice = it.message ?: "文档上传失败"
+                    noticeIsError = true
+                }
+                uploading = false
                 reloadDocs(baseId)
             }
         }
@@ -380,7 +500,11 @@ private fun KnowledgeScreen(repository: Repository) {
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ElevatedCard(shape = RoundedCornerShape(8.dp)) {
             Column(Modifier.padding(12.dp)) {
-                Text("新增知识库", fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.LibraryBooks, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(8.dp))
+                    Text("新增知识库", fontWeight = FontWeight.SemiBold)
+                }
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(name, { name = it }, label = { Text("名称") }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
@@ -390,10 +514,22 @@ private fun KnowledgeScreen(repository: Repository) {
                     enabled = name.isNotBlank(),
                     onClick = {
                         scope.launch {
-                            repository.createKnowledge(name.trim(), desc.trim())
-                            name = ""
-                            desc = ""
-                            reloadBases()
+                            val res = runCatching { repository.createKnowledge(name.trim(), desc.trim()) }
+                            res.onSuccess {
+                                if (it.code == 0) {
+                                    notice = "知识库创建成功"
+                                    noticeIsError = false
+                                    name = ""
+                                    desc = ""
+                                    reloadBases()
+                                } else {
+                                    notice = it.message ?: "创建失败"
+                                    noticeIsError = true
+                                }
+                            }.onFailure {
+                                notice = it.message ?: "创建失败"
+                                noticeIsError = true
+                            }
                         }
                     },
                 ) {
@@ -402,7 +538,16 @@ private fun KnowledgeScreen(repository: Repository) {
             }
         }
 
+        if (notice != null) {
+            StatusText(notice.orEmpty(), isError = noticeIsError)
+        }
+
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (bases.isEmpty()) {
+                item {
+                    EmptyCard("暂无知识库。先创建一个知识库，再上传文档进行向量化。")
+                }
+            }
             items(bases) { base ->
                 Card(
                     onClick = {
@@ -428,19 +573,31 @@ private fun KnowledgeScreen(repository: Repository) {
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("文档：${base.name}", fontWeight = FontWeight.SemiBold)
-                        OutlinedButton(onClick = { filePicker.launch(arrayOf("*/*")) }) {
-                            Icon(Icons.Default.Article, null)
+                        OutlinedButton(enabled = !uploading, onClick = { filePicker.launch(arrayOf("*/*")) }) {
+                            Icon(if (uploading) Icons.Default.CloudUpload else Icons.Default.Article, null)
                             Spacer(Modifier.width(4.dp))
-                            Text("上传")
+                            Text(if (uploading) "处理中" else "上传")
                         }
                     }
                 }
             }
+            if (selected != null && documents.isEmpty()) {
+                item {
+                    EmptyCard("当前知识库还没有文档。上传 PDF、Word、Excel、PPT 或文本文件后即可用于 RAG 问答。")
+                }
+            }
             items(documents) { doc ->
                 ElevatedCard {
-                    Column(Modifier.padding(14.dp)) {
-                        Text(doc.fileName ?: "未命名文档", fontWeight = FontWeight.Medium)
-                        Text(doc.fileType ?: "", style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Description, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(doc.fileName ?: "未命名文档", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(doc.fileType ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (doc.isEmbedding == true) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                        }
                     }
                 }
             }
@@ -471,6 +628,40 @@ private fun MessageBubble(message: ChatMessageVO) {
 private fun EmptyCard(text: String) {
     ElevatedCard(shape = RoundedCornerShape(8.dp)) {
         Text(text, modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun StatusText(text: String, isError: Boolean) {
+    Card(
+        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isError) Color(0xFFFFE5E5) else Color(0xFFE8F7EF),
+        ),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                if (isError) Icons.Default.ErrorOutline else Icons.Default.CheckCircle,
+                contentDescription = null,
+                tint = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = text,
+                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 }
 

@@ -6,14 +6,17 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.errors import bad_request, not_found
 from app.core.security import get_current_user
-from app.models import ChatMessage, OriginFileResource, SystemUser
+from app.models import ChatConversation, ChatMessage, KnowledgeBase, OriginFileResource, SystemUser
 from app.schemas import ChatRequestVO
 from app.services.document_parser import parse_text, supported_document
 from app.services.file_store import file_store
 from app.services.llm import llm_service
 
 router = APIRouter(prefix="/ai", tags=["ai"])
+
+CHAT_TYPES = {"simple", "simpleRAG", "multimodal", "multimodalRAG"}
 
 
 def _next_message_no(db: Session, conversation_id: str) -> int:
@@ -53,8 +56,34 @@ def _history(db: Session, conversation_id: str) -> list[dict[str, str]]:
 async def unify_chat(
     body: ChatRequestVO,
     db: Annotated[Session, Depends(get_db)],
-    _: Annotated[SystemUser, Depends(get_current_user)],
+    user: Annotated[SystemUser, Depends(get_current_user)],
 ):
+    if not body.content.strip():
+        raise bad_request("消息内容不能为空")
+    if body.chatType not in CHAT_TYPES:
+        raise bad_request("未知的对话类型")
+    conversation = (
+        db.query(ChatConversation)
+        .filter(ChatConversation.id == body.conversationId, ChatConversation.user_id == user.id)
+        .first()
+    )
+    if not conversation:
+        raise not_found("对话不存在")
+    if "RAG" in body.chatType and not body.knowledgeIds:
+        raise bad_request("知识库对话需要至少选择一个知识库")
+    if body.knowledgeIds:
+        owned_count = (
+            db.query(KnowledgeBase)
+            .filter(KnowledgeBase.id.in_(body.knowledgeIds), KnowledgeBase.creator == str(user.id))
+            .count()
+        )
+        if owned_count != len(set(body.knowledgeIds)):
+            raise bad_request("知识库不存在或无权访问")
+    if body.resourceIds:
+        existing_count = db.query(OriginFileResource).filter(OriginFileResource.id.in_(body.resourceIds)).count()
+        if existing_count != len(set(body.resourceIds)):
+            raise bad_request("附件不存在或已被删除")
+
     user_content = body.content
     attachment_context = _attachment_context(db, body.resourceIds)
     if attachment_context:

@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -24,6 +24,11 @@ app.add_middleware(
 @app.exception_handler(Exception)
 async def global_exception_handler(_: Request, exc: Exception):
     return JSONResponse(status_code=500, content=fail(str(exc)))
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(_: Request, exc: HTTPException):
+    return JSONResponse(status_code=exc.status_code, content=fail(str(exc.detail), exc.status_code))
 
 
 @app.on_event("startup")

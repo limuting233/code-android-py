@@ -1,12 +1,13 @@
 from math import ceil
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from fastapi.responses import Response
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.errors import bad_request, not_found
 from app.core.responses import success
 from app.core.security import get_current_user
 from app.models import DocumentEntity, KnowledgeBase, OriginFileResource, SystemUser
@@ -34,12 +35,14 @@ def _doc_vo(db: Session, item: DocumentEntity) -> DocumentVO:
 @router.get("/list")
 def list_document(
     db: Annotated[Session, Depends(get_db)],
-    _: Annotated[SystemUser, Depends(get_current_user)],
+    user: Annotated[SystemUser, Depends(get_current_user)],
     knowledgeBaseId: str,
     pageNo: int = 1,
     pageSize: int = 10,
     fileName: str | None = None,
 ):
+    if not db.query(KnowledgeBase).filter(KnowledgeBase.id == knowledgeBaseId, KnowledgeBase.creator == str(user.id)).first():
+        raise not_found("知识库不存在")
     query = db.query(DocumentEntity).filter(DocumentEntity.base_id == knowledgeBaseId)
     if fileName:
         query = query.filter(DocumentEntity.file_name.like(f"%{fileName}%"))
@@ -64,7 +67,7 @@ def list_document(
 @router.post("/delete")
 def delete_document(body: DocumentVO, db: Annotated[Session, Depends(get_db)], _: Annotated[SystemUser, Depends(get_current_user)]):
     if not body.id:
-        raise HTTPException(status_code=400, detail="文件 id 不能为空")
+        raise bad_request("文件 id 不能为空")
     item = db.get(DocumentEntity, body.id)
     if item:
         db.execute(text("DELETE FROM rag_chunks WHERE document_id = :document_id"), {"document_id": body.id})
@@ -77,10 +80,10 @@ def delete_document(body: DocumentVO, db: Annotated[Session, Depends(get_db)], _
 def download_document(file_id: int, db: Annotated[Session, Depends(get_db)]):
     item = db.get(DocumentEntity, file_id)
     if not item:
-        raise HTTPException(status_code=404, detail="文件不存在")
+        raise not_found("文件不存在")
     resource = db.get(OriginFileResource, item.resource_id)
     if not resource:
-        raise HTTPException(status_code=404, detail="文件不存在")
+        raise not_found("文件不存在")
     data = file_store.read(resource.bucket_name, resource.object_name)
     return Response(data, media_type=resource.content_type, headers={"Content-Disposition": f'attachment; filename="{resource.file_name}"'})
 
@@ -89,6 +92,6 @@ def download_document(file_id: int, db: Annotated[Session, Depends(get_db)]):
 def download_resource(resource_id: str, db: Annotated[Session, Depends(get_db)]):
     resource = db.get(OriginFileResource, resource_id)
     if not resource:
-        raise HTTPException(status_code=404, detail="文件不存在")
+        raise not_found("文件不存在")
     data = file_store.read(resource.bucket_name, resource.object_name)
     return Response(data, media_type=resource.content_type, headers={"Content-Disposition": f'inline; filename="{resource.file_name}"'})

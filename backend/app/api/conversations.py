@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.errors import not_found
 from app.core.responses import success
 from app.core.security import get_current_user
 from app.models import ChatConversation, ChatMessage, OriginFileResource, SystemUser
@@ -58,8 +59,11 @@ def create_conversation(body: ChatConversationVO, db: Annotated[Session, Depends
 
 
 @router.get("/detail")
-def detail_conversation(id: str, db: Annotated[Session, Depends(get_db)], _: Annotated[SystemUser, Depends(get_current_user)]):
-    return success(_conversation_vo(db, db.get(ChatConversation, id)).model_dump())
+def detail_conversation(id: str, db: Annotated[Session, Depends(get_db)], user: Annotated[SystemUser, Depends(get_current_user)]):
+    item = db.query(ChatConversation).filter(ChatConversation.id == id, ChatConversation.user_id == user.id).first()
+    if not item:
+        raise not_found("对话不存在")
+    return success(_conversation_vo(db, item).model_dump())
 
 
 @router.get("/list")
@@ -75,10 +79,11 @@ def list_conversation(db: Annotated[Session, Depends(get_db)], user: Annotated[S
 
 
 @router.post("/remove")
-def remove_conversation(body: ChatConversationVO, db: Annotated[Session, Depends(get_db)], _: Annotated[SystemUser, Depends(get_current_user)]):
+def remove_conversation(body: ChatConversationVO, db: Annotated[Session, Depends(get_db)], user: Annotated[SystemUser, Depends(get_current_user)]):
     if body.id:
-        item = db.get(ChatConversation, body.id)
+        item = db.query(ChatConversation).filter(ChatConversation.id == body.id, ChatConversation.user_id == user.id).first()
         if item:
+            db.query(ChatMessage).filter(ChatMessage.conversation_id == item.id).delete()
             db.delete(item)
             db.commit()
     return success(True)
